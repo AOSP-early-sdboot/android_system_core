@@ -264,6 +264,7 @@ static mode_t get_device_perm(const char *path, unsigned *uid, unsigned *gid)
     }
 }
 
+extern int sd_found;
 static void make_device(const char *path, int block, int major, int minor)
 {
     unsigned uid;
@@ -278,6 +279,10 @@ static void make_device(const char *path, int block, int major, int minor)
     dev = (major << 8) | minor;
     mknod(path, mode, dev);
     chown(path, uid, gid);
+
+    if (!strncmp("/dev/block/mmcblk0", path, 18)) {
+        sd_found = 1;
+    }
 }
 
 #ifdef LOG_UEVENTS

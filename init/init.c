@@ -667,6 +667,8 @@ void open_devnull_stdio(void)
     exit(1);
 }
 
+int sd_found = 0;
+
 int main(int argc, char **argv)
 {
     int device_fd = -1;
@@ -729,6 +731,25 @@ int main(int argc, char **argv)
     INFO("device init\n");
     device_fd = device_init();
 
+    fd = open("/dev/tty0", O_WRONLY);
+    write(fd, "Waiting for SD Card...", 21);
+    ufds[0].fd = device_fd;
+    ufds[0].events = POLLIN;
+    ufds[0].revents = 0;
+
+    while (!sd_found) {
+        int nr;
+
+        nr = poll(ufds, 1, -1);
+        if (nr <= 0)
+            continue;
+
+        if (ufds[0].revents == POLLIN)
+            handle_device_fd(device_fd);
+    }
+
+    write(fd, "\033[2J\033[1;1H", 10);
+    close(fd);
     property_init();
 
     if (console[0]) {
