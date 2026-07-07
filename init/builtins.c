@@ -30,6 +30,8 @@
 #include <sys/mount.h>
 #include <sys/resource.h>
 
+#include <linux/loop.h>
+
 #include "init.h"
 #include "keywords.h"
 #include "property_service.h"
@@ -230,6 +232,8 @@ static struct {
 /* mount <type> <device> <path> <flags ...> <options> */
 int do_mount(int nargs, char **args)
 {
+    static unsigned int loops = 0;
+    unsigned int loop = 0;
     char tmp[64];
     char *source;
     char *options = NULL;
@@ -244,12 +248,44 @@ int do_mount(int nargs, char **args)
             }
         }
 
+        if (!strcmp(args[n], "loop")) {
+            loop = 1;
+            loops++;
+            break;
+        }
         /* if our last argument isn't a flag, wolf it up as an option string */
         if (n + 1 == nargs && !mount_flags[i].name)
             options = args[n];
     }
 
     source = args[2];
+    if (loop) {
+        int file_fd, device_fd;
+        snprintf(tmp, sizeof(tmp), "/dev/block/loop%d", loops);
+
+        file_fd = open(source, O_RDWR);
+        if (file_fd < 0) {
+            ERROR("open backing file failed (%s)\n", strerror(errno));
+            return 1;
+        }
+        device_fd = open(tmp, O_RDWR);
+        if (device_fd < 0) {
+            ERROR("open loop device failed\n");
+            close(file_fd);
+            return 1;
+        }
+        if (ioctl(device_fd, LOOP_SET_FD, file_fd) < 0) {
+            ERROR("ioctl LOOP_SET_FD failed (%s)\n", strerror(errno));
+            close(file_fd);
+            close(device_fd);
+            return 1;
+        }
+
+        close(file_fd);
+        close(device_fd);
+        source = tmp;
+    }
+
     if (!strncmp(source, "mtd@", 4)) {
         n = mtd_name_to_number(source + 4);
         if (n >= 0) {
